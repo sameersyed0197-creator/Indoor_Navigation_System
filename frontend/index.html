@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Navigation Assistant - Professional Edition</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Animated Background -->
+    <div class="bg-animation">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+        <div class="shape shape-3"></div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-content">
+            <div class="brand">
+                <div class="brand-icon">🦯</div>
+                <div class="brand-text">
+                    <h1>AI Navigation Assistant</h1>
+                    <p>Powered by Advanced Computer Vision</p>
+                </div>
+            </div>
+            <div class="nav-status">
+                <div class="status-indicator" id="systemStatus">
+                    <span class="status-dot"></span>
+                    <span>System Ready</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Left Panel - Video Feed -->
+        <div class="video-panel">
+            <div class="panel-header">
+                <h2>📹 Live Camera Feed</h2>
+                <div class="detection-stats">
+                    <div class="stat-item">
+                        <span class="stat-icon">🎯</span>
+                        <span id="detectionCount">0</span>
+                        <span class="stat-label">Objects</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-icon">⚡</span>
+                        <span id="fps">0</span>
+                        <span class="stat-label">FPS</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="video-container">
+                <video id="video" autoplay playsinline></video>
+                <canvas id="canvas" style="display:none;"></canvas>
+                
+                <!-- Overlay Elements -->
+                <div class="video-overlays">
+                    <div class="scanning-line"></div>
+                    <div class="corner-markers">
+                        <div class="corner top-left"></div>
+                        <div class="corner top-right"></div>
+                        <div class="corner bottom-left"></div>
+                        <div class="corner bottom-right"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Processed Result -->
+            <div class="result-container">
+                <div class="result-header">
+                    <h3>🔍 Detection Result</h3>
+                </div>
+                <img id="resultImage" alt="Processed frame">
+            </div>
+        </div>
+
+        <!-- Right Panel - Controls & Info -->
+        <div class="control-panel">
+            <!-- Navigation Instruction Card -->
+            <div class="instruction-card">
+                <div class="instruction-header">
+                    <span class="pulse-icon">🎯</span>
+                    <h2>Navigation Guidance</h2>
+                </div>
+                <div class="instruction-content">
+                    <div class="instruction-icon" id="instructionIcon">🚶</div>
+                    <p class="instruction-text" id="instruction">Press Start to Begin Navigation</p>
+                </div>
+                <div class="instruction-footer">
+                    <div class="audio-indicator">
+                        <span class="audio-wave"></span>
+                        <span class="audio-wave"></span>
+                        <span class="audio-wave"></span>
+                        <span>Audio Guidance Active</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Control Buttons -->
+            <div class="button-group">
+                <button id="startBtn" class="btn btn-start">
+                    <span class="btn-icon">▶</span>
+                    <span class="btn-text">Start Navigation</span>
+                    <span class="btn-shine"></span>
+                </button>
+                <button id="stopBtn" class="btn btn-stop" disabled>
+                    <span class="btn-icon">⏹</span>
+                    <span class="btn-text">Stop</span>
+                </button>
+            </div>
+
+            <!-- System Status Card -->
+            <div class="status-card">
+                <div class="status-header">
+                    <span class="status-icon">📊</span>
+                    <h3>System Status</h3>
+                </div>
+                <div class="status-content">
+                    <div class="status-item">
+                        <span class="status-label">Current State:</span>
+                        <span class="status-value" id="status">Idle</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">AI Model:</span>
+                        <span class="status-value">YOLOv8-OIV7 (600 classes)</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Processing Speed:</span>
+                        <span class="status-value">~1.5s per frame</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Feature Cards -->
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <div class="feature-icon">🤖</div>
+                    <h4>AI Powered</h4>
+                    <p>Advanced object detection</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🎤</div>
+                    <h4>Voice Guide</h4>
+                    <p>Real-time audio feedback</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">⚡</div>
+                    <h4>Fast Response</h4>
+                    <p>1.5 second detection</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon">🎯</div>
+                    <h4>High Accuracy</h4>
+                    <p>600+ object classes</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <p>© 2024 AI Navigation Assistant | Powered by YOLOv8 & OpenImages V7 Dataset</p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
