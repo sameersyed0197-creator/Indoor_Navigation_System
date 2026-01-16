@@ -201,9 +201,34 @@ body {
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 
-video {
+canvas {
     width: 100%;
     display: block;
+}
+
+video {
+    display: none;
+}
+
+.camera-switch-btn {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 50px;
+    height: 50px;
+    background: rgba(102, 126, 234, 0.9);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    font-size: 24px;
+    cursor: pointer;
+    z-index: 10;
+    display: none;
+    transition: all 0.3s;
+}
+
+.camera-switch-btn:hover {
+    background: rgba(102, 126, 234, 1);
+    transform: rotate(180deg);
 }
 
 .video-overlays {

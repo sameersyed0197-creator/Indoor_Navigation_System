@@ -55,11 +55,12 @@
             </div>
             
             <div class="video-container">
-                <video id="video" autoplay playsinline></video>
-                <canvas id="canvas" style="display:none;"></canvas>
+                <canvas id="canvas"></canvas>
+                <video id="video" autoplay playsinline style="display:none;"></video>
                 
                 <!-- Overlay Elements -->
                 <div class="video-overlays">
+                    <button id="switchCamera" class="camera-switch-btn">🔄</button>
                     <div class="scanning-line"></div>
                     <div class="corner-markers">
                         <div class="corner top-left"></div>
@@ -68,14 +69,6 @@
                         <div class="corner bottom-right"></div>
                     </div>
                 </div>
-            </div>
-
-            <!-- Processed Result -->
-            <div class="result-container">
-                <div class="result-header">
-                    <h3>🔍 Detection Result</h3>
-                </div>
-                <img id="resultImage" alt="Processed frame">
             </div>
         </div>
 
@@ -131,7 +124,7 @@
                     </div>
                     <div class="status-item">
                         <span class="status-label">Processing Speed:</span>
-                        <span class="status-value">~1.5s per frame</span>
+                        <span class="status-value">~0.5s per frame</span>
                     </div>
                 </div>
             </div>
@@ -151,7 +144,7 @@
                 <div class="feature-card">
                     <div class="feature-icon">⚡</div>
                     <h4>Fast Response</h4>
-                    <p>1.5 second detection</p>
+                    <p>0.5 second detection</p>
                 </div>
                 <div class="feature-card">
                     <div class="feature-icon">🎯</div>

@@ -6,16 +6,16 @@ from PIL import Image
 import base64
 import io
 from ultralytics import YOLO
+import time
 
 app = Flask(__name__)
 CORS(app)
 
-# Load YOLOv8 model - using medium model (works reliably)
-model = YOLO('yolov8m.pt')  # Medium model - reliable and accurate
-model.fuse()  # Optimize for speed
-print("✅ Model loaded successfully!")
+# Load YOLOv8 nano model for speed
+model = YOLO('yolov8n.pt')
+model.fuse()
+print("✅ YOLOv8 Nano Model Loaded - Ready for continuous detection")
 
-# COCO class names
 CLASS_NAMES = [
     'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
     'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat',
@@ -29,151 +29,162 @@ CLASS_NAMES = [
     'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush'
 ]
 
-# Priority indoor objects (higher confidence threshold for others)
-PRIORITY_OBJECTS = {
-    'person', 'chair', 'couch', 'bed', 'dining table', 'toilet', 'tv', 'laptop',
-    'cell phone', 'bottle', 'cup', 'book', 'clock', 'vase', 'potted plant',
-    'backpack', 'handbag', 'suitcase', 'door', 'stairs'
+# Priority objects for indoor navigation
+PRIORITY = {
+    'person', 'chair', 'couch', 'bed', 'dining table', 'tv', 
+    'laptop', 'bottle', 'cup', 'book', 'backpack', 'handbag', 
+    'potted plant', 'bench', 'suitcase'
 }
 
-# Objects to completely ignore (commonly misdetected)
-BLOCKED_OBJECTS = {
-    'microwave', 'oven', 'toaster', 'refrigerator', 'sink',  # Kitchen appliances
-    'hair drier', 'toothbrush'  # Bathroom items often confused
-}
-
-# Minimum confidence thresholds
-MIN_CONFIDENCE_PRIORITY = 0.35  # For priority objects
-MIN_CONFIDENCE_OTHER = 0.55     # For other objects (stricter)
-
-def get_navigation_instruction(detections, frame_width):
+def get_clear_instruction(detections, w, h):
+    """Generate clear, actionable navigation commands"""
     if not detections:
-        return "Path is clear. Move forward."
+        return "Path clear. Move forward."
     
-    # Prioritize objects by confidence and priority status
-    priority_detections = [d for d in detections if d['name'] in PRIORITY_OBJECTS]
-    
-    # Use priority objects if available, otherwise use all
-    relevant_detections = priority_detections if priority_detections else detections
-    
-    # Find closest object (largest bbox)
-    closest = max(relevant_detections, key=lambda x: x['area'])
+    # Find closest object (largest area)
+    closest = max(detections, key=lambda x: x['area'])
     x_center = closest['x_center']
-    obj_name = closest['name']
-    confidence = closest['confidence']
+    y_center = closest['y_center']
+    name = closest['name']
+    conf = closest['confidence']
+    area_percent = (closest['area'] / (w * h)) * 100
     
-    # Only announce if confidence is reasonable
-    if confidence < 0.4:
-        return "Path is clear. Move forward."
-    
-    # Determine direction
-    if x_center < frame_width * 0.4:
-        return f"{obj_name} detected on your left. Turn right."
-    elif x_center > frame_width * 0.6:
-        return f"{obj_name} detected on your right. Turn left."
+    # Distance estimation based on area
+    if area_percent > 30:
+        distance = "very close"
+    elif area_percent > 15:
+        distance = "close"
     else:
-        return f"{obj_name} ahead. Stop."
+        distance = "ahead"
+    
+    # Direction determination (3 zones)
+    if x_center < w * 0.35:
+        direction = "on your left"
+        action = "Turn right"
+    elif x_center > w * 0.65:
+        direction = "on your right"
+        action = "Turn left"
+    else:
+        direction = "directly ahead"
+        action = "Stop"
+    
+    # Build clear command
+    if area_percent > 20:
+        return f"{action}! {name.capitalize()} {distance} {direction}."
+    else:
+        return f"{name.capitalize()} {direction}. {action}."
 
 @app.route('/detect', methods=['POST'])
 def detect():
+    start_time = time.time()
+    
     try:
-        # Get image from request
         data = request.json
         if not data or 'image' not in data:
             return jsonify({'error': 'No image provided'}), 400
             
+        # Decode image
         image_data = data['image'].split(',')[1]
         image_bytes = base64.b64decode(image_data)
-        
-        # Convert to PIL Image
         image = Image.open(io.BytesIO(image_bytes)).convert('RGB')
         img_array = np.array(image)
         
-        # Resize image for faster processing
-        max_size = 640
+        # Resize for optimal performance
         h, w = img_array.shape[:2]
-        if max(h, w) > max_size:
-            scale = max_size / max(h, w)
+        target_size = 640
+        if max(h, w) > target_size:
+            scale = target_size / max(h, w)
             new_w, new_h = int(w * scale), int(h * scale)
             img_array = cv2.resize(img_array, (new_w, new_h))
-            image = Image.fromarray(img_array)
+            h, w = new_h, new_w
         
-        # Run detection with optimized settings
-        results = model(image, conf=0.25, iou=0.5, verbose=False, half=False)
+        # Run YOLO detection with optimized parameters
+        results = model(
+            img_array,
+            conf=0.45,      # Good confidence threshold
+            iou=0.4,        # Aggressive NMS for clean boxes
+            verbose=False,
+            max_det=15,     # Limit detections
+            half=False
+        )
         
-        # Process detections
         detections = []
-        h, w = img_array.shape[:2]
+        boxes_data = []
         
         for result in results:
-            boxes = result.boxes
-            if boxes is None or len(boxes) == 0:
+            if result.boxes is None or len(result.boxes) == 0:
                 continue
                 
-            for box in boxes:
+            for box in result.boxes:
                 x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
                 confidence = float(box.conf[0])
-                x_center = (x1 + x2) / 2
-                area = (x2 - x1) * (y2 - y1)
                 class_id = int(box.cls[0])
                 
-                # Check if class_id is valid
                 if class_id >= len(CLASS_NAMES):
                     continue
                     
                 obj_name = CLASS_NAMES[class_id]
                 
-                # Skip blocked objects entirely
-                if obj_name in BLOCKED_OBJECTS:
-                    print(f"Blocked: {obj_name} (confidence: {confidence:.2f})")
+                # Apply confidence filtering
+                min_conf = 0.45 if obj_name in PRIORITY else 0.60
+                if confidence < min_conf:
                     continue
                 
-                # Apply confidence filtering based on object type
-                min_conf = MIN_CONFIDENCE_PRIORITY if obj_name in PRIORITY_OBJECTS else MIN_CONFIDENCE_OTHER
-                
-                if confidence < min_conf:
-                    continue  # Skip low confidence detections
+                x_center = (x1 + x2) / 2
+                y_center = (y1 + y2) / 2
+                area = (x2 - x1) * (y2 - y1)
                 
                 detections.append({
                     'x_center': float(x_center),
+                    'y_center': float(y_center),
                     'area': float(area),
-                    'label': class_id,
                     'name': obj_name,
                     'confidence': confidence
                 })
                 
-                # Draw on image with label and confidence
-                color = (0, 255, 0) if obj_name in PRIORITY_OBJECTS else (255, 165, 0)
-                cv2.rectangle(img_array, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
-                label = f"{obj_name} {confidence:.2f}"
-                cv2.putText(img_array, label, (int(x1), int(y1)-10), 
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+                # Store box data for frontend drawing
+                boxes_data.append({
+                    'x1': int(x1),
+                    'y1': int(y1),
+                    'x2': int(x2),
+                    'y2': int(y2),
+                    'label': obj_name,
+                    'confidence': confidence
+                })
         
-        # Get navigation instruction
-        instruction = get_navigation_instruction(detections, w)
+        # Generate clear instruction
+        instruction = get_clear_instruction(detections, w, h)
         
-        # Debug info
-        print(f"Detected {len(detections)} objects: {[d['name'] for d in detections]}")
+        # Calculate processing time
+        process_time = time.time() - start_time
+        fps = 1 / process_time if process_time > 0 else 0
         
-        # Convert back to base64
-        _, buffer = cv2.imencode('.jpg', cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR))
-        processed_image = base64.b64encode(buffer).decode('utf-8')
+        print(f"✅ Detected {len(detections)} objects in {process_time:.3f}s | FPS: {fps:.1f}")
         
         return jsonify({
             'instruction': instruction,
             'detections': len(detections),
-            'processed_image': f'data:image/jpeg;base64,{processed_image}'
+            'boxes': boxes_data,
+            'fps': f'{fps:.1f}',
+            'process_time': f'{process_time:.3f}s'
         })
         
     except Exception as e:
-        print(f"ERROR: {str(e)}")
+        print(f"❌ ERROR: {e}")
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
 @app.route('/health', methods=['GET'])
 def health():
-    return jsonify({'status': 'ok'})
+    return jsonify({
+        'status': 'ok',
+        'model': 'YOLOv8n',
+        'mode': 'continuous_detection'
+    })
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    print("🚀 Starting Flask server in production mode...")
+    print("📡 Continuous detection enabled")
+    print("🎯 Confidence threshold: 0.45 (priority) / 0.60 (others)")
+    app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)

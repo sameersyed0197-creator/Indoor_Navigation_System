@@ -7,54 +7,71 @@ class NavigationSystem {
         this.ctx = this.canvas.getContext('2d');
         this.startBtn = document.getElementById('startBtn');
         this.stopBtn = document.getElementById('stopBtn');
+        this.switchCameraBtn = document.getElementById('switchCamera');
         this.status = document.getElementById('status');
         this.instruction = document.getElementById('instruction');
-        this.resultImage = document.getElementById('resultImage');
         this.detectionCount = document.getElementById('detectionCount');
         this.fps = document.getElementById('fps');
         this.instructionIcon = document.getElementById('instructionIcon');
         this.systemStatus = document.getElementById('systemStatus');
-        this.startTime = null;
         this.isRunning = false;
-        this.intervalId = null;
         this.isProcessing = false;
-        this.lastInstruction = '';
-        this.frameSkipCount = 0;
+        this.useFrontCamera = false;
+        this.animationId = null;
+        this.voice = null;
+        this.lastSpeakTime = 0;
+        this.frameCounter = 0;
+        this.fpsStartTime = Date.now();
         
-        // Load voices when available
-        if ('speechSynthesis' in window) {
-            speechSynthesis.getVoices();
-            window.speechSynthesis.onvoiceschanged = () => {
-                speechSynthesis.getVoices();
-            };
-        }
-        
+        this.initSpeech();
         this.initEventListeners();
+    }
+    
+    initSpeech() {
+        if ('speechSynthesis' in window) {
+            speechSynthesis.cancel();
+            const setVoice = () => {
+                const voices = speechSynthesis.getVoices();
+                this.voice = voices.find(v => v.lang.startsWith('en')) || voices[0];
+            };
+            setVoice();
+            speechSynthesis.onvoiceschanged = setVoice;
+        }
     }
     
     initEventListeners() {
         this.startBtn.addEventListener('click', () => this.start());
         this.stopBtn.addEventListener('click', () => this.stop());
+        this.switchCameraBtn.addEventListener('click', () => this.switchCamera());
     }
     
     async start() {
         try {
-            // Get camera access
             const stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: 'environment' }
+                video: { 
+                    facingMode: this.useFrontCamera ? 'user' : 'environment',
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                }
             });
             
             this.video.srcObject = stream;
+            this.video.onloadedmetadata = () => {
+                this.canvas.width = this.video.videoWidth;
+                this.canvas.height = this.video.videoHeight;
+                this.drawVideoFrame();
+                this.continuousDetection();
+            };
+            
             this.isRunning = true;
             this.startBtn.disabled = true;
             this.stopBtn.disabled = false;
-            this.status.textContent = '✅ Active - Monitoring environment';
-            this.instruction.textContent = 'Scanning for objects...';
-            this.systemStatus.innerHTML = '<span class="status-dot"></span><span>Navigation Active</span>';
-            this.startTime = Date.now();
-            
-            // Start processing frames - faster interval
-            this.intervalId = setInterval(() => this.processFrame(), 1500);
+            this.switchCameraBtn.style.display = 'block';
+            this.status.textContent = '✅ Active';
+            this.instruction.textContent = 'Starting detection...';
+            this.systemStatus.innerHTML = '<span class="status-dot"></span><span>Active</span>';
+            this.fpsStartTime = Date.now();
+            this.frameCounter = 0;
             
         } catch (error) {
             this.status.textContent = 'Camera access denied';
@@ -62,126 +79,166 @@ class NavigationSystem {
         }
     }
     
+    drawVideoFrame() {
+        if (!this.isRunning) return;
+        this.ctx.drawImage(this.video, 0, 0, this.canvas.width, this.canvas.height);
+        this.animationId = requestAnimationFrame(() => this.drawVideoFrame());
+    }
+    
+    async continuousDetection() {
+        if (!this.isRunning) return;
+        
+        if (!this.isProcessing) {
+            await this.processFrame();
+        }
+        
+        setTimeout(() => this.continuousDetection(), 100);
+    }
+    
     stop() {
         this.isRunning = false;
-        clearInterval(this.intervalId);
+        this.isProcessing = false;
+        cancelAnimationFrame(this.animationId);
+        speechSynthesis.cancel();
         
         if (this.video.srcObject) {
             this.video.srcObject.getTracks().forEach(track => track.stop());
         }
         
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         this.startBtn.disabled = false;
         this.stopBtn.disabled = true;
-        this.status.textContent = 'System stopped';
-        this.instruction.textContent = 'Press Start to Begin Navigation';
+        this.switchCameraBtn.style.display = 'none';
+        this.status.textContent = 'Stopped';
+        this.instruction.textContent = 'Press Start to Begin';
         this.detectionCount.textContent = '0';
         this.fps.textContent = '0';
         this.instructionIcon.textContent = '🚶';
-        this.systemStatus.innerHTML = '<span class="status-dot"></span><span>System Ready</span>';
+        this.systemStatus.innerHTML = '<span class="status-dot"></span><span>Ready</span>';
+    }
+    
+    async switchCamera() {
+        if (!this.isRunning) return;
+        this.useFrontCamera = !this.useFrontCamera;
+        const wasRunning = this.isRunning;
+        this.stop();
+        if (wasRunning) await this.start();
     }
     
     async processFrame() {
         if (!this.isRunning || this.isProcessing) return;
         
         this.isProcessing = true;
-        
-        // Capture frame with lower quality for faster upload
-        this.canvas.width = this.video.videoWidth;
-        this.canvas.height = this.video.videoHeight;
-        this.ctx.drawImage(this.video, 0, 0);
-        
-        const imageData = this.canvas.toDataURL('image/jpeg', 0.6);
+        const imageData = this.canvas.toDataURL('image/jpeg', 0.7);
         
         try {
-            this.status.textContent = 'Analyzing...';
+            this.status.textContent = 'Detecting...';
             
-            // Send to backend
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 8000);
+            
             const response = await fetch(`${API_URL}/detect`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ image: imageData })
+                body: JSON.stringify({ image: imageData }),
+                signal: controller.signal
             });
             
+            clearTimeout(timeout);
             const result = await response.json();
             
             if (result.error) {
-                this.status.textContent = 'Error: ' + result.error;
+                this.status.textContent = 'Error';
                 this.isProcessing = false;
                 return;
             }
             
-            // Update UI
-            this.status.textContent = `✅ Detected ${result.detections} objects`;
+            this.status.textContent = `✅ ${result.detections} detected`;
             this.detectionCount.textContent = result.detections;
             this.instruction.textContent = result.instruction;
             
-            // Update instruction icon based on direction
-            if (result.instruction.includes('left')) {
+            // Update FPS
+            this.frameCounter++;
+            const elapsed = (Date.now() - this.fpsStartTime) / 1000;
+            if (elapsed > 1) {
+                this.fps.textContent = (this.frameCounter / elapsed).toFixed(1);
+                this.frameCounter = 0;
+                this.fpsStartTime = Date.now();
+            }
+            
+            // Update icon
+            const inst = result.instruction.toLowerCase();
+            if (inst.includes('left')) {
                 this.instructionIcon.textContent = '⬅️';
-            } else if (result.instruction.includes('right')) {
+            } else if (inst.includes('right')) {
                 this.instructionIcon.textContent = '➡️';
-            } else if (result.instruction.includes('Stop')) {
+            } else if (inst.includes('stop') || inst.includes('ahead')) {
                 this.instructionIcon.textContent = '⛔';
             } else {
                 this.instructionIcon.textContent = '⬆️';
             }
             
-            // Calculate FPS
-            if (this.startTime) {
-                const elapsed = (Date.now() - this.startTime) / 1000;
-                const fps = (1 / 1.5).toFixed(1);
-                this.fps.textContent = fps;
+            // Draw boxes
+            if (result.boxes && result.boxes.length > 0) {
+                this.ctx.drawImage(this.video, 0, 0, this.canvas.width, this.canvas.height);
+                this.drawBoxes(result.boxes);
             }
             
-            // Show processed image
-            this.resultImage.src = result.processed_image;
-            this.resultImage.style.display = 'block';
-            
-            // Speak only if instruction changed (avoid repetition)
-            if (result.instruction !== this.lastInstruction) {
-                this.speak(result.instruction);
-                this.lastInstruction = result.instruction;
-            }
+            // Speak instruction
+            this.speak(result.instruction);
             
         } catch (error) {
-            this.status.textContent = 'Connection error';
-            console.error(error);
+            if (error.name !== 'AbortError') {
+                this.status.textContent = 'Connection error';
+                console.error(error);
+            }
         }
         
         this.isProcessing = false;
     }
     
+    drawBoxes(boxes) {
+        boxes.forEach(box => {
+            const { x1, y1, x2, y2, label, confidence } = box;
+            
+            // Draw green box
+            this.ctx.strokeStyle = '#00FF00';
+            this.ctx.lineWidth = 4;
+            this.ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+            
+            // Draw label background
+            const text = `${label} ${(confidence * 100).toFixed(0)}%`;
+            this.ctx.font = 'bold 18px Arial';
+            const textWidth = this.ctx.measureText(text).width;
+            
+            this.ctx.fillStyle = '#00FF00';
+            this.ctx.fillRect(x1, y1 - 30, textWidth + 10, 30);
+            
+            // Draw label text
+            this.ctx.fillStyle = '#000000';
+            this.ctx.fillText(text, x1 + 5, y1 - 8);
+        });
+    }
+    
     speak(text) {
-        if ('speechSynthesis' in window) {
-            // Cancel any ongoing speech
-            speechSynthesis.cancel();
-            
-            const utterance = new SpeechSynthesisUtterance(text);
-            
-            // Improved voice settings for clarity
-            utterance.rate = 0.9;      // Slower for better clarity
-            utterance.pitch = 1.0;     // Natural pitch
-            utterance.volume = 1.0;    // Full volume
-            utterance.lang = 'en-US';  // Clear English
-            
-            // Try to use a better voice if available
-            const voices = speechSynthesis.getVoices();
-            const preferredVoice = voices.find(voice => 
-                voice.name.includes('Google') || 
-                voice.name.includes('Microsoft') ||
-                voice.name.includes('Enhanced')
-            );
-            
-            if (preferredVoice) {
-                utterance.voice = preferredVoice;
-            }
-            
-            speechSynthesis.speak(utterance);
-        }
+        if (!('speechSynthesis' in window)) return;
+        
+        const now = Date.now();
+        if (now - this.lastSpeakTime < 2000) return;
+        this.lastSpeakTime = now;
+        
+        speechSynthesis.cancel();
+        
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.3;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        if (this.voice) utterance.voice = this.voice;
+        
+        speechSynthesis.speak(utterance);
     }
 }
 
-// Initialize when page loads
 window.addEventListener('DOMContentLoaded', () => {
     new NavigationSystem();
 });
