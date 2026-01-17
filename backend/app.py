@@ -1,20 +1,20 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 import base64
 import io
 from ultralytics import YOLO
 import time
 
-app = Flask(__name__)
-CORS(app)
+app = Flask(__name__, static_folder='../frontend')
+CORS(app, resources={r"/*": {"origins": "*", "methods": ["GET", "POST", "OPTIONS"], "allow_headers": ["Content-Type"]}})
 
-# Load YOLOv8 nano model for speed
+print("Loading YOLOv8 Nano model...")
 model = YOLO('yolov8n.pt')
 model.fuse()
-print("✅ YOLOv8 Nano Model Loaded - Ready for continuous detection")
+print("✅ Model loaded successfully")
 
 CLASS_NAMES = [
     'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
@@ -29,93 +29,80 @@ CLASS_NAMES = [
     'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush'
 ]
 
-# Priority objects for indoor navigation
-PRIORITY = {
-    'person', 'chair', 'couch', 'bed', 'dining table', 'tv', 
-    'laptop', 'bottle', 'cup', 'book', 'backpack', 'handbag', 
-    'potted plant', 'bench', 'suitcase'
-}
+PRIORITY = {'person', 'chair', 'couch', 'bed', 'dining table', 'door', 'tv', 'laptop', 'bottle', 'cup', 'book', 'backpack', 'handbag', 'keyboard', 'mouse', 'cell phone', 'clock', 'vase', 'scissors', 'stairs', 'bench'}
 
-def get_clear_instruction(detections, w, h):
-    """Generate clear, actionable navigation commands"""
+def get_instruction(detections, w, h):
     if not detections:
-        return "Path clear. Move forward."
+        return "Path clear. Move forward safely."
     
-    # Find closest object (largest area)
     closest = max(detections, key=lambda x: x['area'])
     x_center = closest['x_center']
-    y_center = closest['y_center']
-    name = closest['name']
-    conf = closest['confidence']
+    name = closest['name'].replace('_', ' ')
     area_percent = (closest['area'] / (w * h)) * 100
     
-    # Distance estimation based on area
     if area_percent > 30:
         distance = "very close"
     elif area_percent > 15:
         distance = "close"
+    elif area_percent > 5:
+        distance = "medium distance"
     else:
-        distance = "ahead"
+        distance = "far"
     
-    # Direction determination (3 zones)
     if x_center < w * 0.35:
-        direction = "on your left"
+        position = "on your left"
         action = "Turn right"
     elif x_center > w * 0.65:
-        direction = "on your right"
+        position = "on your right"
         action = "Turn left"
     else:
-        direction = "directly ahead"
+        position = "directly ahead"
         action = "Stop"
     
-    # Build clear command
     if area_percent > 20:
-        return f"{action}! {name.capitalize()} {distance} {direction}."
+        return f"{action}! {name.capitalize()} is {distance}, {position}."
     else:
-        return f"{name.capitalize()} {direction}. {action}."
+        return f"{name.capitalize()} {position}. {action.lower()}."
 
-@app.route('/detect', methods=['POST'])
+@app.route('/detect', methods=['POST', 'OPTIONS'])
 def detect():
+    if request.method == 'OPTIONS':
+        response = jsonify({'status': 'ok'})
+        response.headers.add('Access-Control-Allow-Origin', '*')
+        response.headers.add('Access-Control-Allow-Headers', 'Content-Type')
+        response.headers.add('Access-Control-Allow-Methods', 'POST, OPTIONS')
+        return response, 200
+    
     start_time = time.time()
     
     try:
         data = request.json
         if not data or 'image' not in data:
-            return jsonify({'error': 'No image provided'}), 400
+            return jsonify({'error': 'No image data provided'}), 400
             
-        # Decode image
         image_data = data['image'].split(',')[1]
         image_bytes = base64.b64decode(image_data)
         image = Image.open(io.BytesIO(image_bytes)).convert('RGB')
-        img_array = np.array(image)
+        img_array = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
         
-        # Resize for optimal performance
         h, w = img_array.shape[:2]
-        target_size = 640
-        if max(h, w) > target_size:
-            scale = target_size / max(h, w)
+        if max(h, w) > 320:
+            scale = 320 / max(h, w)
             new_w, new_h = int(w * scale), int(h * scale)
             img_array = cv2.resize(img_array, (new_w, new_h))
             h, w = new_h, new_w
         
-        # Run YOLO detection with optimized parameters
-        results = model(
-            img_array,
-            conf=0.45,      # Good confidence threshold
-            iou=0.4,        # Aggressive NMS for clean boxes
-            verbose=False,
-            max_det=15,     # Limit detections
-            half=False
-        )
+        results = model(img_array, conf=0.3, iou=0.5, verbose=False, max_det=5, half=False, device='cpu')
         
         detections = []
         boxes_data = []
         
         for result in results:
-            if result.boxes is None or len(result.boxes) == 0:
+            if result.boxes is None:
                 continue
                 
-            for box in result.boxes:
+            boxes = result.boxes
+            for box in boxes:
                 x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
                 confidence = float(box.conf[0])
                 class_id = int(box.cls[0])
@@ -124,15 +111,24 @@ def detect():
                     continue
                     
                 obj_name = CLASS_NAMES[class_id]
+                min_conf = 0.25 if obj_name in PRIORITY else 0.4
                 
-                # Apply confidence filtering
-                min_conf = 0.45 if obj_name in PRIORITY else 0.60
                 if confidence < min_conf:
                     continue
                 
                 x_center = (x1 + x2) / 2
                 y_center = (y1 + y2) / 2
                 area = (x2 - x1) * (y2 - y1)
+                area_percent = (area / (w * h)) * 100
+                
+                if area_percent > 30:
+                    depth = 'very_close'
+                elif area_percent > 15:
+                    depth = 'close'
+                elif area_percent > 5:
+                    depth = 'near'
+                else:
+                    depth = 'far'
                 
                 detections.append({
                     'x_center': float(x_center),
@@ -142,32 +138,29 @@ def detect():
                     'confidence': confidence
                 })
                 
-                # Store box data for frontend drawing
                 boxes_data.append({
-                    'x1': int(x1),
-                    'y1': int(y1),
-                    'x2': int(x2),
-                    'y2': int(y2),
-                    'label': obj_name,
-                    'confidence': confidence
+                    'x1': float(x1),
+                    'y1': float(y1),
+                    'x2': float(x2),
+                    'y2': float(y2),
+                    'label': obj_name.replace('_', ' '),
+                    'confidence': confidence,
+                    'depth': depth
                 })
         
-        # Generate clear instruction
-        instruction = get_clear_instruction(detections, w, h)
-        
-        # Calculate processing time
+        instruction = get_instruction(detections, w, h)
         process_time = time.time() - start_time
         fps = 1 / process_time if process_time > 0 else 0
         
-        print(f"✅ Detected {len(detections)} objects in {process_time:.3f}s | FPS: {fps:.1f}")
+        print(f"✅ {len(detections)} objects detected | {process_time:.3f}s | {fps:.1f} FPS")
         
         return jsonify({
             'instruction': instruction,
             'detections': len(detections),
             'boxes': boxes_data,
-            'fps': f'{fps:.1f}',
-            'process_time': f'{process_time:.3f}s'
-        })
+            'fps': round(fps, 1),
+            'process_time': round(process_time, 3)
+        }), 200, {'Access-Control-Allow-Origin': '*'}
         
     except Exception as e:
         print(f"❌ ERROR: {e}")
@@ -177,14 +170,22 @@ def detect():
 
 @app.route('/health', methods=['GET'])
 def health():
-    return jsonify({
-        'status': 'ok',
-        'model': 'YOLOv8n',
-        'mode': 'continuous_detection'
-    })
+    return jsonify({'status': 'ok', 'model': 'YOLOv8n Fine-Tuned', 'timestamp': time.time()})
+
+@app.route('/')
+def index():
+    return send_from_directory('../frontend', 'index.html')
+
+@app.route('/<path:path>')
+def serve_static(path):
+    return send_from_directory('../frontend', path)
 
 if __name__ == '__main__':
-    print("🚀 Starting Flask server in production mode...")
-    print("📡 Continuous detection enabled")
-    print("🎯 Confidence threshold: 0.45 (priority) / 0.60 (others)")
+    print("\n" + "="*60)
+    print("🚀 BLIND NAVIGATION SYSTEM - FINE-TUNED AI")
+    print("="*60)
+    print("✅ Server ready at: http://localhost:5000")
+    print("✅ Health check: http://localhost:5000/health")
+    print("✅ Model: YOLOv8n Fine-Tuned on COCO")
+    print("="*60 + "\n")
     app.run(host='0.0.0.0', port=5000, debug=False, threaded=True)

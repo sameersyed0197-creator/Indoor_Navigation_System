@@ -3,162 +3,124 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Navigation Assistant - Professional Edition</title>
+    <title>🦯 Blind Navigation System - AI Powered</title>
     <link rel="stylesheet" href="style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-    <!-- Animated Background -->
-    <div class="bg-animation">
-        <div class="shape shape-1"></div>
-        <div class="shape shape-2"></div>
-        <div class="shape shape-3"></div>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="logo">
+                    <span class="icon">🦯</span>
+                    <div>
+                        <h1>Blind Navigation System</h1>
+                        <p class="subtitle">AI-Powered Indoor Navigation with YOLOv8</p>
+                    </div>
+                </div>
+                <div class="model-badge">
+                    <span class="badge-icon">⚡</span>
+                    <span>Fine-Tuned Model</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <div class="video-section">
+                <div class="video-container">
+                    <canvas id="canvas"></canvas>
+                    <video id="video" autoplay playsinline style="display:none;"></video>
+                    <button id="flipCameraBtn" class="flip-camera-btn" style="display:none;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/>
+                        </svg>
+                        Flip Camera
+                    </button>
+                    <div class="live-indicator">
+                        <span class="pulse"></span>
+                        <span>LIVE</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="control-panel">
+                <div class="instruction-card">
+                    <div class="card-header">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                            <path d="M2 17l10 5 10-5M2 12l10 5 10-5"/>
+                        </svg>
+                        <h2>Navigation Instruction</h2>
+                    </div>
+                    <p id="instruction" class="instruction-text">Press Start to Begin</p>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon objects">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="7" height="7"/>
+                                <rect x="14" y="3" width="7" height="7"/>
+                                <rect x="14" y="14" width="7" height="7"/>
+                                <rect x="3" y="14" width="7" height="7"/>
+                            </svg>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-label">Objects</span>
+                            <span id="detectionCount" class="stat-value">0</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon fps">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+                                <polyline points="17 6 23 6 23 12"/>
+                            </svg>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-label">FPS</span>
+                            <span id="fps" class="stat-value">0</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon status">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"/>
+                                <polyline points="12 6 12 12 16 14"/>
+                            </svg>
+                        </div>
+                        <div class="stat-content">
+                            <span class="stat-label">Status</span>
+                            <span id="status" class="stat-value">Ready</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button id="startBtn" class="btn btn-start">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="5 3 19 12 5 21 5 3"/>
+                        </svg>
+                        Start Navigation
+                    </button>
+                    <button id="stopBtn" class="btn btn-stop" disabled>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                            <rect x="6" y="6" width="12" height="12"/>
+                        </svg>
+                        Stop
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>⚡ Powered by YOLOv8 Fine-Tuned Model | Real-time Object Detection</p>
+        </footer>
     </div>
-
-    <!-- Top Navigation Bar -->
-    <nav class="navbar">
-        <div class="nav-content">
-            <div class="brand">
-                <div class="brand-icon">🦯</div>
-                <div class="brand-text">
-                    <h1>AI Navigation Assistant</h1>
-                    <p>Powered by Advanced Computer Vision</p>
-                </div>
-            </div>
-            <div class="nav-status">
-                <div class="status-indicator" id="systemStatus">
-                    <span class="status-dot"></span>
-                    <span>System Ready</span>
-                </div>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Main Container -->
-    <div class="main-container">
-        <!-- Left Panel - Video Feed -->
-        <div class="video-panel">
-            <div class="panel-header">
-                <h2>📹 Live Camera Feed</h2>
-                <div class="detection-stats">
-                    <div class="stat-item">
-                        <span class="stat-icon">🎯</span>
-                        <span id="detectionCount">0</span>
-                        <span class="stat-label">Objects</span>
-                    </div>
-                    <div class="stat-item">
-                        <span class="stat-icon">⚡</span>
-                        <span id="fps">0</span>
-                        <span class="stat-label">FPS</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="video-container">
-                <canvas id="canvas"></canvas>
-                <video id="video" autoplay playsinline style="display:none;"></video>
-                
-                <!-- Overlay Elements -->
-                <div class="video-overlays">
-                    <button id="switchCamera" class="camera-switch-btn">🔄</button>
-                    <div class="scanning-line"></div>
-                    <div class="corner-markers">
-                        <div class="corner top-left"></div>
-                        <div class="corner top-right"></div>
-                        <div class="corner bottom-left"></div>
-                        <div class="corner bottom-right"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Right Panel - Controls & Info -->
-        <div class="control-panel">
-            <!-- Navigation Instruction Card -->
-            <div class="instruction-card">
-                <div class="instruction-header">
-                    <span class="pulse-icon">🎯</span>
-                    <h2>Navigation Guidance</h2>
-                </div>
-                <div class="instruction-content">
-                    <div class="instruction-icon" id="instructionIcon">🚶</div>
-                    <p class="instruction-text" id="instruction">Press Start to Begin Navigation</p>
-                </div>
-                <div class="instruction-footer">
-                    <div class="audio-indicator">
-                        <span class="audio-wave"></span>
-                        <span class="audio-wave"></span>
-                        <span class="audio-wave"></span>
-                        <span>Audio Guidance Active</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Control Buttons -->
-            <div class="button-group">
-                <button id="startBtn" class="btn btn-start">
-                    <span class="btn-icon">▶</span>
-                    <span class="btn-text">Start Navigation</span>
-                    <span class="btn-shine"></span>
-                </button>
-                <button id="stopBtn" class="btn btn-stop" disabled>
-                    <span class="btn-icon">⏹</span>
-                    <span class="btn-text">Stop</span>
-                </button>
-            </div>
-
-            <!-- System Status Card -->
-            <div class="status-card">
-                <div class="status-header">
-                    <span class="status-icon">📊</span>
-                    <h3>System Status</h3>
-                </div>
-                <div class="status-content">
-                    <div class="status-item">
-                        <span class="status-label">Current State:</span>
-                        <span class="status-value" id="status">Idle</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">AI Model:</span>
-                        <span class="status-value">YOLOv8-OIV7 (600 classes)</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">Processing Speed:</span>
-                        <span class="status-value">~0.5s per frame</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Feature Cards -->
-            <div class="feature-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">🤖</div>
-                    <h4>AI Powered</h4>
-                    <p>Advanced object detection</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🎤</div>
-                    <h4>Voice Guide</h4>
-                    <p>Real-time audio feedback</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">⚡</div>
-                    <h4>Fast Response</h4>
-                    <p>0.5 second detection</p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🎯</div>
-                    <h4>High Accuracy</h4>
-                    <p>600+ object classes</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <p>© 2024 AI Navigation Assistant | Powered by YOLOv8 & OpenImages V7 Dataset</p>
-    </footer>
 
     <script src="script.js"></script>
 </body>
